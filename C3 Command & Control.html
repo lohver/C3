@@ -1,0 +1,1092 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>GC3 — DSTA Command &amp; Control</title>
+
+  <!-- Fonts -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Roboto:wght@300;400;500;700&family=Open+Sans:wght@300;400;600;700&family=Inter:wght@400;500;700&family=Roboto+Mono:wght@500&family=Source+Code+Pro&display=swap" rel="stylesheet" />
+  <!-- Material Icons — reliable CDN fallback -->
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/material-icons@1.13.14/iconfont/material-icons.min.css" />
+
+  <!-- Leaflet -->
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+
+  <!-- React -->
+  <script src="https://unpkg.com/react@18.3.1/umd/react.development.js" integrity="sha384-hD6/rw4ppMLGNu3tX5cjIb+uRZ7UkRJ6BPkLpg4hAu/6onKUg4lLsHAs9EBPT82L" crossorigin="anonymous"></script>
+  <script src="https://unpkg.com/react-dom@18.3.1/umd/react-dom.development.js" integrity="sha384-u6aeetuaXnQ38mYT8rp6sbXaQe3NL9t+IBXmnYxwkUI2Hw4bsp2Wvmx4yRQF1uAm" crossorigin="anonymous"></script>
+  <script src="https://unpkg.com/@babel/standalone@7.29.0/babel.min.js" integrity="sha384-m08KidiNqLdpJqLq95G/LEi8Qvjl/xUYll3QILypMoQ65QorJ9Lvtp2RXYGBFj1y" crossorigin="anonymous"></script>
+
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body, #root { height: 100%; overflow: hidden; }
+    body { background: #121212; font-family: 'Roboto', sans-serif; }
+
+    ::-webkit-scrollbar { width: 5px; height: 5px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.15); border-radius: 3px; }
+    .light-mode ::-webkit-scrollbar-thumb { background: rgba(0,0,0,0.15); }
+
+    /* Leaflet dark overrides */
+    .leaflet-container { background: #1a1a2e !important; }
+    .leaflet-control-zoom a { background: #2C2C2C !important; color: rgba(255,255,255,0.7) !important; border-color: rgba(255,255,255,0.1) !important; }
+    .leaflet-control-zoom a:hover { background: #3D3D3D !important; color: #fff !important; }
+    .leaflet-bar { border: none !important; box-shadow: 0 2px 8px rgba(0,0,0,0.5) !important; }
+    .leaflet-control-attribution { display: none; }
+
+    /* Light mode Leaflet */
+    .light-mode .leaflet-control-zoom a { background: #fff !important; color: rgba(0,0,0,0.7) !important; border-color: rgba(0,0,0,0.12) !important; }
+    .light-mode .leaflet-control-zoom a:hover { background: #F0F0F0 !important; }
+
+    /* Custom marker styles */
+    .c3-marker-incident { background: #F35962; border: 2px solid #fff; border-radius: 50%; }
+    .c3-marker-personnel { background: #71A7FF; border: 2px solid #fff; border-radius: 3px; }
+    .c3-marker-resource { background: #30D847; border: 2px solid #fff; border-radius: 2px; }
+    .c3-marker-shelter { background: #FFC700; border: 2px solid #fff; border-radius: 50%; }
+
+    @keyframes pulse {
+      0%, 100% { opacity: 1; transform: scale(1); }
+      50% { opacity: 0.6; transform: scale(1.1); }
+    }
+    @keyframes blink {
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0.3; }
+    }
+    @keyframes slideInRight {
+      from { transform: translateX(100%); }
+      to { transform: translateX(0); }
+    }
+    @keyframes pulse-glow {
+      0%, 100% { box-shadow: 0 0 20px rgba(27,101,248,0.6), 0 0 40px rgba(27,101,248,0.3); }
+      50% { box-shadow: 0 0 30px rgba(27,101,248,0.8), 0 0 60px rgba(27,101,248,0.5); }
+    }
+    @keyframes orbit {
+      from { transform: rotate(0deg); }
+      to { transform: rotate(360deg); }
+    }
+
+    /* Popup override */
+    .leaflet-popup-content-wrapper { background: #2C2C2C !important; color: rgba(255,255,255,0.87) !important; border-radius: 4px !important; box-shadow: 0 8px 24px rgba(0,0,0,0.5) !important; }
+    .leaflet-popup-tip { background: #2C2C2C !important; }
+    .leaflet-popup-content { margin: 10px 14px !important; font-family: 'Roboto', sans-serif; font-size: 13px; line-height: 1.5; }
+    .light-mode .leaflet-popup-content-wrapper { background: #fff !important; color: rgba(0,0,0,0.87) !important; }
+    .light-mode .leaflet-popup-tip { background: #fff !important; }
+  </style>
+</head>
+<body>
+  <div id="root"></div>
+
+  <!-- Component scripts — order matters (Icons first, then Panels before Sidebar) -->
+  <script type="text/babel" src="Icons.jsx"></script>
+  <script type="text/babel" src="Panels.jsx"></script>
+  <script type="text/babel" src="AIInsight.jsx"></script>
+  <script type="text/babel" src="DataCatalog.jsx"></script>
+  <script type="text/babel" src="TaskBot.jsx"></script>
+  <script type="text/babel" src="VideoFeedsPanel.jsx"></script>
+  <script type="text/babel" src="VehicleInfoPanel.jsx"></script>
+  <script type="text/babel" src="FloatingVideoWindow.jsx"></script>
+  <script type="text/babel" src="AppStore.jsx?v=5"></script>
+  <script type="text/babel" src="Sidebar.jsx?v=5"></script>
+  <script type="text/babel" src="AppBar.jsx"></script>
+
+  <script type="text/babel">
+    // ─── Map Component ────────────────────────────────────────────────────────
+    const DARK_TILE  = 'https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png';
+    const LIGHT_TILE = 'https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png';
+
+    // ── Vehicle definitions ───────────────────────────────────────────────────
+    const VEHICLES = [
+      // ── Drones
+      { id: 'UAV-01', label: 'UAV Alpha',    type: 'drone',   status: 'Recon',     color: '#00DCFF',
+        speed: 0.0003, waypoints: [[1.3530,103.8160],[1.3570,103.8220],[1.3550,103.8290],[1.3490,103.8250],[1.3510,103.8170]] },
+      { id: 'UAV-02', label: 'UAV Bravo',    type: 'drone',   status: 'Surveillance', color: '#00DCFF',
+        speed: 0.00035, waypoints: [[1.3600,103.8120],[1.3620,103.8200],[1.3580,103.8260],[1.3540,103.8200],[1.3560,103.8100]] },
+      { id: 'UAV-03', label: 'UAV Charlie',  type: 'drone',   status: 'SAR Support',  color: '#9747FF',
+        speed: 0.00025, waypoints: [[1.3450,103.8300],[1.3480,103.8380],[1.3520,103.8340],[1.3500,103.8260],[1.3460,103.8220]] },
+      // ── Ground — Patrol
+      { id: 'PAT-01', label: 'Patrol Unit 1', type: 'patrol',  status: 'Active Patrol', color: '#1B65F8',
+        speed: 0.00012, waypoints: [[1.3510,103.8180],[1.3530,103.8250],[1.3560,103.8230],[1.3575,103.8160],[1.3540,103.8120]] },
+      { id: 'PAT-02', label: 'Patrol Unit 2', type: 'patrol',  status: 'Active Patrol', color: '#1B65F8',
+        speed: 0.00010, waypoints: [[1.3480,103.8310],[1.3460,103.8370],[1.3490,103.8400],[1.3520,103.8360],[1.3500,103.8300]] },
+      // ── Ground — Medical
+      { id: 'MED-01', label: 'Medical Unit 1', type: 'medical', status: 'En Route → Camp 7', color: '#F35962',
+        speed: 0.00014, waypoints: [[1.3490,103.8260],[1.3500,103.8300],[1.3480,103.8340],[1.3465,103.8310],[1.3475,103.8270]] },
+      // ── Ground — Supply
+      { id: 'SUP-01', label: 'Supply Truck 1', type: 'supply',  status: 'Delivering — Bypass C', color: '#FF9B4E',
+        speed: 0.00009, waypoints: [[1.3610,103.8070],[1.3580,103.8100],[1.3560,103.8140],[1.3590,103.8170],[1.3620,103.8130]] },
+      { id: 'SUP-02', label: 'Supply Truck 2', type: 'supply',  status: 'Returning to Depot',    color: '#FF9B4E',
+        speed: 0.00010, waypoints: [[1.3550,103.8280],[1.3520,103.8310],[1.3500,103.8350],[1.3530,103.8380],[1.3560,103.8340]] },
+      // ── Watercraft
+      { id: 'BT-01', label: 'Rescue Boat Alpha', type: 'boat', status: 'Flood Zone Patrol', color: '#30D847',
+        speed: 0.00008, waypoints: [[1.3500,103.8180],[1.3520,103.8210],[1.3510,103.8240],[1.3490,103.8220],[1.3485,103.8195]] },
+    ];
+
+    function makeVehicleIcon(v) {
+      const shapes = {
+        drone:   `<polygon points="8,2 14,2 16,8 8,14 0,8 2,2" fill="${v.color}" stroke="rgba(255,255,255,0.9)" stroke-width="1.2"/>
+                  <circle cx="8" cy="8" r="2.5" fill="rgba(255,255,255,0.9)"/>`,
+        patrol:  `<rect x="1" y="3" width="14" height="10" rx="2" fill="${v.color}" stroke="rgba(255,255,255,0.9)" stroke-width="1.2"/>
+                  <rect x="3" y="1" width="10" height="5" rx="1" fill="${v.color}" stroke="rgba(255,255,255,0.9)" stroke-width="1"/>`,
+        medical: `<rect x="1" y="3" width="14" height="10" rx="2" fill="${v.color}" stroke="rgba(255,255,255,0.9)" stroke-width="1.2"/>
+                  <rect x="6.5" y="5" width="3" height="6" fill="white"/><rect x="4" y="6.5" width="8" height="3" fill="white"/>`,
+        supply:  `<rect x="1" y="4" width="12" height="8" rx="1" fill="${v.color}" stroke="rgba(255,255,255,0.9)" stroke-width="1.2"/>
+                  <rect x="12" y="6" width="4" height="5" rx="1" fill="${v.color}" stroke="rgba(255,255,255,0.9)" stroke-width="1"/>
+                  <circle cx="4" cy="13" r="2" fill="#333" stroke="rgba(255,255,255,0.9)" stroke-width="1"/>
+                  <circle cx="12" cy="13" r="2" fill="#333" stroke="rgba(255,255,255,0.9)" stroke-width="1"/>`,
+        boat:    `<path d="M2,10 L4,4 L12,4 L14,10 Z" fill="${v.color}" stroke="rgba(255,255,255,0.9)" stroke-width="1.2"/>
+                  <path d="M1,10 L15,10 L12,14 L4,14 Z" fill="${v.color}" stroke="rgba(255,255,255,0.9)" stroke-width="1"/>`,
+      };
+      return L.divIcon({
+        className: '',
+        html: `<div style="position:relative;filter:drop-shadow(0 0 4px ${v.color}99)">
+          <svg width="18" height="18" viewBox="0 0 16 16" xmlns="http://www.w3.org/2000/svg">${shapes[v.type] || shapes.patrol}</svg>
+          <div style="position:absolute;top:-16px;left:50%;transform:translateX(-50%);white-space:nowrap;background:rgba(13,13,13,0.85);color:${v.color};font-family:'Roboto Mono',monospace;font-size:8px;font-weight:500;padding:1px 4px;border-radius:2px;letter-spacing:0.5px;pointer-events:none">${v.id}</div>
+        </div>`,
+        iconSize: [18, 18],
+        iconAnchor: [9, 9],
+      });
+    }
+
+    function MapView({ darkMode, onVehicleMarkerClick, onToggleMapLayers, displayingRoutes, onToggleRoute }) {
+      const mapRef    = React.useRef(null);
+      const leafletRef = React.useRef(null);
+      const tileRef   = React.useRef(null);
+      const vStateRef = React.useRef(null); // vehicle animation state
+      const prevRoutesRef = React.useRef(new Set()); // track previously displayed routes
+
+      const MAP_MARKERS = [
+        { type: 'incident',  lat: 1.3521, lng: 103.8198, label: 'INC-001 · Flood — Sector 3B',           color: '#F35962' },
+        { type: 'incident',  lat: 1.3480, lng: 103.8340, label: 'INC-002 · Medical Emergency — Camp 7',  color: '#FF9B4E' },
+        { type: 'incident',  lat: 1.3600, lng: 103.8100, label: 'INC-003 · Supply Route Blocked',         color: '#FFC700' },
+        { type: 'personnel', lat: 1.3540, lng: 103.8220, label: 'Field Team 1 · 6 personnel',             color: '#71A7FF' },
+        { type: 'personnel', lat: 1.3495, lng: 103.8310, label: 'Field Team 2 · 8 personnel',             color: '#71A7FF' },
+        { type: 'personnel', lat: 1.3560, lng: 103.8150, label: 'CMD Alpha · Command Post',               color: '#9747FF' },
+        { type: 'shelter',   lat: 1.3470, lng: 103.8380, label: 'Shelter H2 · Overcapacity',              color: '#FFC700' },
+        { type: 'shelter',   lat: 1.3580, lng: 103.8050, label: 'Shelter D1 · 340/400 capacity',          color: '#30D847' },
+      ];
+
+      React.useEffect(() => {
+        if (leafletRef.current) return;
+        const map = L.map(mapRef.current, {
+          center: [1.3521, 103.8198], zoom: 13, zoomControl: false,
+        });
+        L.control.zoom({ position: 'topright' }).addTo(map);
+
+        // Custom Map Layers control — positioned after zoom buttons with gap
+        const MapLayersControl = L.Control.extend({
+          options: { position: 'topright' },
+          onAdd: (map) => {
+            const container = L.DomUtil.create('div', 'leaflet-bar');
+            container.style.marginTop = '0';
+            const button = L.DomUtil.create('button', '', container);
+            button.innerHTML = '<span class="material-icons" style="font-size:18px;line-height:1">layers</span>';
+            button.style.cssText = 'width:30px;height:30px;background:#2C2C2C;border:none;cursor:pointer;color:rgba(255,255,255,0.7);display:flex;align-items:center;justify-content:center;transition:all 0.15s;padding:0;font-size:16px;margin-top:4px';
+            button.title = 'Map Layers';
+            L.DomEvent.on(button, 'click', (e) => {
+              L.DomEvent.stopPropagation(e);
+              L.DomEvent.preventDefault(e);
+              if (onToggleMapLayers) onToggleMapLayers();
+            });
+            button.onmouseenter = () => { button.style.background = '#3D3D3D'; button.style.color = '#fff'; };
+            button.onmouseleave = () => { button.style.background = '#2C2C2C'; button.style.color = 'rgba(255,255,255,0.7)'; };
+            return container;
+          },
+        });
+        new MapLayersControl().addTo(map);
+
+        const tile = L.tileLayer(DARK_TILE, { maxZoom: 19, subdomains: 'abcd' });
+        tile.addTo(map);
+        tileRef.current  = tile;
+        leafletRef.current = map;
+
+        // Static markers
+        MAP_MARKERS.forEach(m => {
+          const icon = L.divIcon({
+            className: '',
+            html: `<div style="width:12px;height:12px;border-radius:${m.type !== 'personnel' ? '50%' : '3px'};background:${m.color};border:2px solid rgba(255,255,255,0.9);box-shadow:0 0 6px ${m.color}88;"></div>`,
+            iconSize: [12, 12], iconAnchor: [6, 6],
+          });
+          L.marker([m.lat, m.lng], { icon }).addTo(map).bindPopup(`<strong>${m.label}</strong>`);
+        });
+
+        // Flood zone
+        L.polygon([
+          [1.3500,103.8150],[1.3540,103.8200],[1.3560,103.8240],
+          [1.3530,103.8280],[1.3490,103.8260],[1.3470,103.8190],
+        ], { color:'#00DCFF', fillColor:'#00DCFF', fillOpacity:0.12, weight:1.5, dashArray:'4 3' })
+          .addTo(map)
+          .bindPopup('<strong>Flood Zone — Sector 3B</strong><br>Water level: 1.8m above threshold');
+
+        // ── Vehicle simulation ────────────────────────────────────────────────
+        const vState = VEHICLES.map((v, i) => {
+          const wpIdx = i % v.waypoints.length;
+          const marker = L.marker(v.waypoints[wpIdx], { icon: makeVehicleIcon(v), zIndexOffset: 800 })
+            .addTo(map);
+
+          // Click handler for vehicle info panel
+          if (onVehicleMarkerClick) {
+            marker.on('click', (e) => {
+              // Get the click position in screen coordinates
+              const clickPos = { x: e.originalEvent.clientX, y: e.originalEvent.clientY };
+              onVehicleMarkerClick(v, clickPos);
+            });
+          }
+
+          return {
+            v, marker,
+            fromWP: wpIdx,
+            toWP: (wpIdx + 1) % v.waypoints.length,
+            t: 0,           // interpolation 0→1
+            phase: 'move',  // 'move' | 'pause'
+            pauseTicks: 0,
+          };
+        });
+        vStateRef.current = vState;
+
+        function lerp(a, b, t) { return a + (b - a) * t; }
+
+        const TICK = 50; // ms
+        const intervalId = setInterval(() => {
+          vState.forEach(s => {
+            if (s.phase === 'pause') {
+              s.pauseTicks--;
+              if (s.pauseTicks <= 0) s.phase = 'move';
+              return;
+            }
+            s.t += s.v.speed * (TICK / 16.67);
+            if (s.t >= 1) {
+              s.t = 0;
+              s.fromWP = s.toWP;
+              s.toWP = (s.toWP + 1) % s.v.waypoints.length;
+              // Occasional pause at waypoints for drones
+              if (s.v.type === 'drone' && Math.random() < 0.3) {
+                s.phase = 'pause';
+                s.pauseTicks = Math.floor(Math.random() * 40) + 10;
+              }
+            }
+            const from = s.v.waypoints[s.fromWP];
+            const to   = s.v.waypoints[s.toWP];
+            const lat  = lerp(from[0], to[0], s.t);
+            const lng  = lerp(from[1], to[1], s.t);
+            s.marker.setLatLng([lat, lng]);
+          });
+        }, TICK);
+
+        // Cleanup
+        return () => clearInterval(intervalId);
+
+      }, []);
+
+      // Tile layer swap on dark/light toggle
+      React.useEffect(() => {
+        if (!leafletRef.current || !tileRef.current) return;
+        leafletRef.current.removeLayer(tileRef.current);
+        const newTile = L.tileLayer(darkMode ? DARK_TILE : LIGHT_TILE, { maxZoom: 19, subdomains: 'abcd' });
+        newTile.addTo(leafletRef.current);
+        tileRef.current = newTile;
+      }, [darkMode]);
+
+      // Route visualization
+      React.useEffect(() => {
+        if (!leafletRef.current) return;
+        const map = leafletRef.current;
+
+        // Remove any existing route layers
+        if (window._routeLayers) {
+          window._routeLayers.forEach(layer => {
+            try { map.removeLayer(layer); } catch(e) {}
+          });
+          window._routeLayers = [];
+        } else {
+          window._routeLayers = [];
+        }
+
+        if (!displayingRoutes || displayingRoutes.size === 0) return;
+
+        // Helper function: calculate distance between two coordinates
+        function calculateDistance(lat1, lng1, lat2, lng2) {
+          const R = 6371;
+          const dLat = (lat2 - lat1) * Math.PI / 180;
+          const dLng = (lng2 - lng1) * Math.PI / 180;
+          const a = Math.sin(dLat/2) * Math.sin(dLat/2) + Math.cos(lat1 * Math.PI / 180) * Math.cos(lat2 * Math.PI / 180) * Math.sin(dLng/2) * Math.sin(dLng/2);
+          const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1-a));
+          return R * c;
+        }
+
+        // Helper function: traffic condition colors (green -> yellow -> orange -> red)
+        function getTrafficColor(index, total) {
+          const ratio = index / total;
+          if (ratio < 0.33) return '#30D847'; // Green - free flow
+          if (ratio < 0.66) return '#FFC700'; // Yellow - moderate
+          if (ratio < 0.85) return '#FF9B4E'; // Orange - heavy
+          return '#F35962'; // Red - severe
+        }
+
+        // Draw route for a specific vehicle
+        function drawRouteForVehicle(vehicle, map, isNewlyDisplayed) {
+          const waypoints = vehicle.waypoints;
+          const isAircraft = vehicle.type === 'drone';
+
+          // Calculate total distance
+          let totalDistance = 0;
+          for (let i = 0; i < waypoints.length - 1; i++) {
+            totalDistance += calculateDistance(waypoints[i][0], waypoints[i][1], waypoints[i+1][0], waypoints[i+1][1]);
+          }
+
+          // Generate route info content based on vehicle type
+          let routeInfoContent = '';
+          if (isAircraft) {
+            const altitude = Math.floor(Math.random() * 400 + 300);
+            const airspeed = Math.floor(Math.random() * 60 + 60);
+            const flightTime = Math.floor(totalDistance / airspeed * 60);
+            routeInfoContent = `<div style="font-family:Roboto,sans-serif;font-size:11px;">
+              <strong>${vehicle.id} Flight Route</strong><br>
+              <hr style="margin:4px 0;border:none;border-top:1px solid #ccc;">
+              <strong style="color:#00DCFF;">Flight Status</strong><br>
+              Distance: ${totalDistance.toFixed(1)} km<br>
+              Altitude: ${altitude}m<br>
+              Airspeed: ${airspeed} km/h<br>
+              Est. Flight Time: ${flightTime} min<br>
+              Status: Active Patrol
+            </div>`;
+          } else {
+            const trafficLevel = ['Free Flow', 'Moderate', 'Heavy', 'Severe'][Math.floor(Math.random() * 4)];
+            const avgSpeed = Math.floor(Math.random() * 30 + 30);
+            const eta = Math.floor(totalDistance / (avgSpeed / 60));
+            const trafficColor = trafficLevel === 'Free Flow' ? '#30D847' : trafficLevel === 'Moderate' ? '#FFC700' : trafficLevel === 'Heavy' ? '#FF9B4E' : '#F35962';
+            routeInfoContent = `<div style="font-family:Roboto,sans-serif;font-size:11px;">
+              <strong>${vehicle.id} Ground Route</strong><br>
+              <hr style="margin:4px 0;border:none;border-top:1px solid #ccc;">
+              <strong style="color:${trafficColor};">Traffic Conditions</strong><br>
+              Distance: ${totalDistance.toFixed(1)} km<br>
+              Traffic: ${trafficLevel}<br>
+              Avg Speed: ${avgSpeed} km/h<br>
+              ETA: ${eta} min<br>
+              Status: ${vehicle.status}
+            </div>`;
+          }
+
+          const midIdx = Math.floor(waypoints.length / 2);
+          const midpoint = waypoints[midIdx];
+          const infoPopup = L.popup({ maxWidth: 250 })
+            .setLatLng(midpoint)
+            .setContent(routeInfoContent);
+
+          // Draw route segments with traffic coloring
+          for (let i = 0; i < waypoints.length - 1; i++) {
+            const color = isAircraft ? '#00DCFF' : getTrafficColor(i, waypoints.length);
+            const polyline = L.polyline(
+              [waypoints[i], waypoints[i + 1]],
+              {
+                color: color,
+                weight: isAircraft ? 3 : 4,
+                opacity: isAircraft ? 0.7 : 0.8,
+                dashArray: isAircraft ? '8, 4' : 'none',
+              }
+            ).addTo(map);
+
+            // Add click handler to show traffic info
+            polyline.on('click', () => {
+              infoPopup.openOn(map);
+            });
+
+            window._routeLayers.push(polyline);
+          }
+
+          // Source marker (start of route)
+          const sourceIcon = L.divIcon({
+            className: '',
+            html: `<div style="width:16px;height:16px;background:#30D847;border:2px solid white;border-radius:50%;box-shadow:0 0 10px #30D847cc;display:flex;align-items:center;justify-content:center;"><span style="color:white;font-size:8px;font-weight:bold;">S</span></div>`,
+            iconSize: [16, 16],
+            iconAnchor: [8, 8],
+          });
+          const sourceMarker = L.marker(waypoints[0], {
+            icon: sourceIcon,
+            zIndexOffset: 850,
+          }).bindPopup(`<div style="font-family:Roboto,sans-serif;font-size:11px;"><strong>${vehicle.id}</strong><br>Source Location<br>${waypoints[0][0].toFixed(4)}°N, ${waypoints[0][1].toFixed(4)}°E</div>`).addTo(map);
+          window._routeLayers.push(sourceMarker);
+
+          // Destination marker (end of route)
+          const destIcon = L.divIcon({
+            className: '',
+            html: `<div style="width:16px;height:16px;background:#F35962;border:2px solid white;border-radius:50%;box-shadow:0 0 10px #F35962cc;display:flex;align-items:center;justify-content:center;"><span style="color:white;font-size:8px;font-weight:bold;">D</span></div>`,
+            iconSize: [16, 16],
+            iconAnchor: [8, 8],
+          });
+          const destMarker = L.marker(waypoints[waypoints.length - 1], {
+            icon: destIcon,
+            zIndexOffset: 850,
+          }).bindPopup(`<div style="font-family:Roboto,sans-serif;font-size:11px;"><strong>${vehicle.id}</strong><br>Destination<br>${waypoints[waypoints.length-1][0].toFixed(4)}°N, ${waypoints[waypoints.length-1][1].toFixed(4)}°E</div>`).addTo(map);
+          window._routeLayers.push(destMarker);
+
+          // Add info popup to layers (for cleanup)
+          window._routeLayers.push(infoPopup);
+
+          // Automatically open popup when route is first displayed
+          if (isNewlyDisplayed) {
+            infoPopup.openOn(map);
+          }
+        }
+
+        // Detect newly added routes and draw them
+        for (const vehicleId of displayingRoutes) {
+          const isNew = !prevRoutesRef.current.has(vehicleId);
+          const vehicle = VEHICLES.find(v => v.id === vehicleId);
+          if (!vehicle || !vehicle.waypoints) continue;
+          drawRouteForVehicle(vehicle, map, isNew);
+        }
+
+        // Update the ref to track current routes
+        prevRoutesRef.current = new Set(displayingRoutes);
+
+      }, [displayingRoutes]);
+
+      return <div ref={mapRef} style={{ width: '100%', height: '100%' }} />;
+    }
+
+    // ─── Root App ────────────────────────────────────────────────────────────
+    function App() {
+      const [darkMode, setDarkMode] = React.useState(true);
+      const [role, setRole] = React.useState('commander');
+      const [activeApp, setActiveApp] = React.useState(null);
+      const [openFeeds, setOpenFeeds] = React.useState(new Set());
+      const [feedWindows, setFeedWindows] = React.useState(new Map());
+      const [displayingRoutes, setDisplayingRoutes] = React.useState(new Set());
+      const [selectedVehicle, setSelectedVehicle] = React.useState(null);
+      const [markerClickPos, setMarkerClickPos] = React.useState(null);
+      const [panelPos, setPanelPos] = React.useState({ x: 0, y: 0 });
+      const [isPanelDragging, setIsPanelDragging] = React.useState(false);
+      const [panelDragOffset, setPanelDragOffset] = React.useState({ x: 0, y: 0 });
+      const [showAppStore, setShowAppStore] = React.useState(false);
+      const [showMapLayers, setShowMapLayers] = React.useState(false);
+      const [showGC3Assistant, setShowGC3Assistant] = React.useState(false);
+      const [showNotifications, setShowNotifications] = React.useState(false);
+      const [sidebarExpanded, setSidebarExpanded] = React.useState(false);
+      const [activeCardIds, setActiveCardIds] = React.useState(new Set(['crowd-density', 'hospital-beds', 'rainfall', 'water-levels', 'shelter-occupancy', 'ambulance-fleet']));
+      const [sidebarApps, setSidebarApps] = React.useState(() => {
+        try {
+          const saved = localStorage.getItem('c3_sidebar_apps');
+          if (saved) return new Set(JSON.parse(saved));
+        } catch (e) {}
+        return new Set(['drone-fleet', 'shelter-mgr']);
+      });
+
+      const handleToggleApp = (appId) => {
+        setSidebarApps(prev => {
+          const next = new Set(prev);
+          if (next.has(appId)) next.delete(appId); else next.add(appId);
+          try { localStorage.setItem('c3_sidebar_apps', JSON.stringify(Array.from(next))); } catch (e) {}
+          return next;
+        });
+      };
+
+      // Persist state
+      React.useEffect(() => {
+        const dm = localStorage.getItem('c3_dark');
+        if (dm !== null) setDarkMode(dm === 'true');
+        const r = localStorage.getItem('c3_role');
+        if (r) setRole(r);
+        const app = localStorage.getItem('c3_app');
+        if (app && app !== 'null') setActiveApp(app);
+        const cards = localStorage.getItem('c3_cards');
+        if (cards) {
+          try { setActiveCardIds(new Set(JSON.parse(cards))); } catch (e) {}
+        }
+      }, []);
+
+      function handleToggleCard(id) {
+        setActiveCardIds(prev => {
+          const next = new Set(prev);
+          if (next.has(id)) next.delete(id); else next.add(id);
+          localStorage.setItem('c3_cards', JSON.stringify(Array.from(next)));
+          return next;
+        });
+      }
+
+      function toggleMode() {
+        const next = !darkMode;
+        setDarkMode(next);
+        localStorage.setItem('c3_dark', String(next));
+      }
+
+      function handleRole(r) {
+        setRole(r);
+        localStorage.setItem('c3_role', r);
+      }
+
+      function handleApp(app) {
+        setActiveApp(app);
+        localStorage.setItem('c3_app', String(app));
+      }
+
+      // Calculate optimal panel position to keep it fully visible
+      function calculatePanelPosition(clickX, clickY) {
+        const panelWidth = 494;  // 480 + padding
+        const panelHeight = 440; // Approximate height
+        const padding = 20;
+
+        let x = clickX + 20;
+        let y = clickY + 20;
+
+        // Adjust horizontal position if panel would go off-screen
+        if (x + panelWidth > window.innerWidth) {
+          x = Math.max(padding, window.innerWidth - panelWidth - padding);
+        }
+
+        // Adjust vertical position if panel would go off-screen
+        if (y + panelHeight > window.innerHeight) {
+          y = Math.max(padding, window.innerHeight - panelHeight - padding);
+        }
+
+        return { x, y };
+      }
+
+      function handleVideoFeedToggle(vehicleId, isOpen) {
+        const next = new Set(openFeeds);
+        if (isOpen) {
+          next.add(vehicleId);
+          // Calculate position with multi-column stacking
+          const windowIndex = Array.from(next).indexOf(vehicleId);
+          const windowWidth = 320;
+          const windowHeight = 240;
+          const padding = 100;
+          const gap = 16;
+
+          // Calculate how many windows can fit in one column vertically
+          const windowsPerColumn = Math.floor((window.innerHeight - 2 * padding) / (windowHeight + gap));
+
+          // Calculate which column and row this window should be in
+          const columnIndex = Math.floor(windowIndex / windowsPerColumn);
+          const rowIndex = windowIndex % windowsPerColumn;
+
+          // Calculate position: start from right, move left for additional columns
+          const x = window.innerWidth - padding - (columnIndex + 1) * (windowWidth + gap);
+          const y = padding + rowIndex * (windowHeight + gap);
+
+          setFeedWindows(prev => new Map(prev).set(vehicleId, {
+            x: x,
+            y: y,
+            width: windowWidth,
+            height: windowHeight,
+            isDragging: false,
+            isResizing: false,
+            dragOffsetX: 0,
+            dragOffsetY: 0,
+          }));
+        } else {
+          next.delete(vehicleId);
+          setFeedWindows(prev => {
+            const m = new Map(prev);
+            m.delete(vehicleId);
+            return m;
+          });
+        }
+        setOpenFeeds(next);
+      }
+      window.handleVideoFeedToggle = handleVideoFeedToggle;
+
+      const appLabel = activeApp
+        ? (C3_NAV_ITEMS.find(n => n.id === activeApp) || {}).label
+        : null;
+
+      // Panel dragging with document-level handlers
+      React.useEffect(() => {
+        if (!isPanelDragging) return;
+
+        function handleMouseMove(e) {
+          const newX = e.clientX - panelDragOffset.x;
+          const newY = e.clientY - panelDragOffset.y;
+          setPanelPos({ x: newX, y: newY });
+        }
+
+        function handleMouseUp() {
+          setIsPanelDragging(false);
+        }
+
+        document.addEventListener('mousemove', handleMouseMove);
+        document.addEventListener('mouseup', handleMouseUp);
+
+        return () => {
+          document.removeEventListener('mousemove', handleMouseMove);
+          document.removeEventListener('mouseup', handleMouseUp);
+        };
+      }, [isPanelDragging, panelDragOffset]);
+
+      // Clock tick
+      React.useEffect(() => {
+        function tick() {
+          const el = document.getElementById('c3-clock');
+          if (el) {
+            const now = new Date();
+            const hours = String(now.getHours()).padStart(2, '0');
+            const minutes = String(now.getMinutes()).padStart(2, '0');
+            const day = String(now.getDate()).padStart(2, '0');
+            const month = now.toLocaleString('en-GB', { month: 'short' }).toUpperCase();
+            const year = now.getFullYear();
+            el.textContent = hours + ':' + minutes + ' GMT · ' + day + ' ' + month + ' ' + year;
+          }
+        }
+        tick();
+        const id = setInterval(tick, 1000);
+        return () => clearInterval(id);
+      }, []);
+
+      const bg = darkMode ? '#121212' : '#F5F5F5';
+
+      return (
+        <div
+          className={darkMode ? '' : 'light-mode'}
+          style={{ width: '100vw', height: '100vh', display: 'flex', flexDirection: 'column', background: bg, overflow: 'hidden' }}
+        >
+          {/* AppBar */}
+          <C3AppBar
+            role={role}
+            onRoleChange={handleRole}
+            darkMode={darkMode}
+            onToggleMode={toggleMode}
+            notifCount={12}
+            onNotifClick={() => setShowNotifications(prev => !prev)}
+            activeApp={appLabel}
+          />
+
+          {/* Main workspace — flex row */}
+          <div style={{ flex: 1, display: 'flex', overflow: 'hidden' }}>
+
+            {/* Icon rail — always visible, OUTSIDE the map */}
+            <C3IconRail activeApp={activeApp} onAppSelect={handleApp} darkMode={darkMode} onAppStoreClick={() => setShowAppStore(true)} sidebarApps={sidebarApps} />
+
+            {/* Map area — fills remaining space, contains slide-over overlay */}
+            <div style={{ flex: 1, position: 'relative', overflow: 'hidden' }}>
+              {/* GIS Map — full bleed */}
+              <div style={{ position: 'absolute', inset: 0 }}>
+                <MapView
+                  darkMode={darkMode}
+                  onVehicleMarkerClick={(vehicle, clickPos) => {
+                    setSelectedVehicle(vehicle);
+                    setMarkerClickPos(clickPos);
+                    const pos = calculatePanelPosition(clickPos.x, clickPos.y);
+                    setPanelPos(pos);
+                    setIsPanelDragging(false);
+                  }}
+                  onToggleMapLayers={() => setShowMapLayers(prev => !prev)}
+                  displayingRoutes={displayingRoutes}
+                  onToggleRoute={(vehicleId) => {
+                    const next = new Set(displayingRoutes);
+                    if (next.has(vehicleId)) {
+                      next.delete(vehicleId);
+                    } else {
+                      next.add(vehicleId);
+                    }
+                    setDisplayingRoutes(next);
+                  }}
+                />
+              </div>
+
+              {/* Slide-over panel — overlays map only */}
+              <C3Sidebar activeApp={activeApp} onAppSelect={handleApp} darkMode={darkMode} onAppStoreClick={() => setShowAppStore(true)} sidebarExpanded={sidebarExpanded} onToggleExpand={() => setSidebarExpanded(prev => !prev)} openFeeds={openFeeds} onOpenFeed={handleVideoFeedToggle} activeCardIds={activeCardIds} onToggleCard={handleToggleCard} sidebarApps={sidebarApps} onRemoveApp={handleToggleApp} />
+
+              {/* Floating video feeds container */}
+              <div style={{
+                position: 'absolute', inset: 0, pointerEvents: 'none', zIndex: 950,
+              }}>
+                {Array.from(openFeeds).map(vehicleId => {
+                  const window = feedWindows.get(vehicleId);
+                  const vehicle = VEHICLES.find(v => v.id === vehicleId);
+                  if (!window || !vehicle) return null;
+
+                  return (
+                    <FloatingVideoWindow
+                      key={vehicleId}
+                      vehicleId={vehicleId}
+                      vehicle={vehicle}
+                      window={window}
+                      darkMode={darkMode}
+                      onClose={() => handleVideoFeedToggle(vehicleId, false)}
+                      onDrag={(dx, dy) => {
+                        const newWindow = { ...window, x: window.x + dx, y: window.y + dy };
+                        setFeedWindows(prev => new Map(prev).set(vehicleId, newWindow));
+                      }}
+                      onResize={(dw, dh) => {
+                        const newWindow = { ...window, width: Math.max(320, window.width + dw), height: Math.max(240, window.height + dh) };
+                        setFeedWindows(prev => new Map(prev).set(vehicleId, newWindow));
+                      }}
+                    />
+                  );
+                })}
+              </div>
+
+              {/* Vehicle Info Panel Backdrop — closes panel when clicked */}
+              {selectedVehicle && (
+                <div
+                  onClick={() => setSelectedVehicle(null)}
+                  style={{
+                    position: 'absolute', inset: 0, zIndex: 999,
+                    pointerEvents: 'auto',
+                    cursor: 'default',
+                  }}
+                />
+              )}
+
+              {/* Vehicle Info Panel — Draggable */}
+              {selectedVehicle && markerClickPos && (
+                <div
+                  onMouseDown={(e) => {
+                    if (e.target.closest('[data-drag-handle]')) {
+                      setIsPanelDragging(true);
+                      setPanelDragOffset({
+                        x: e.clientX - panelPos.x,
+                        y: e.clientY - panelPos.y,
+                      });
+                      e.preventDefault();
+                    }
+                  }}
+                  onClick={(e) => e.stopPropagation()}
+                  style={{
+                    position: 'fixed',
+                    left: `${panelPos.x}px`,
+                    top: `${panelPos.y}px`,
+                    zIndex: 1000,
+                    pointerEvents: 'auto',
+                    cursor: isPanelDragging ? 'grabbing' : 'default',
+                    userSelect: isPanelDragging ? 'none' : 'auto',
+                  }}
+                >
+                  <VehicleInfoPanel
+                    vehicle={selectedVehicle}
+                    darkMode={darkMode}
+                    openFeeds={openFeeds}
+                    displayingRoutes={displayingRoutes}
+                    onClose={() => setSelectedVehicle(null)}
+                    onToggleVideoFeed={(vehicleId) => {
+                      const isCurrentlyOpen = openFeeds.has(vehicleId);
+                      handleVideoFeedToggle(vehicleId, !isCurrentlyOpen);
+                    }}
+                    onViewRoute={(vehicleId) => {
+                      const next = new Set(displayingRoutes);
+                      if (next.has(vehicleId)) {
+                        next.delete(vehicleId);
+                      } else {
+                        next.add(vehicleId);
+                      }
+                      setDisplayingRoutes(next);
+                    }}
+                    dragHandleId="vehicle-panel-drag"
+                  />
+                </div>
+              )}
+
+              {/* App Store Modal */}
+              {showAppStore && (
+                <AppStore
+                  darkMode={darkMode}
+                  onClose={() => setShowAppStore(false)}
+                  sidebarApps={sidebarApps}
+                  onToggleApp={handleToggleApp}
+                />
+              )}
+
+              {/* Notification Centre — right-side overlay */}
+              {showNotifications && (
+                <div style={{
+                  position: 'absolute', top: 0, right: 0, bottom: 0, zIndex: 1000,
+                  width: 420, height: '100%', overflow: 'hidden',
+                  background: darkMode ? '#1E1E1E' : '#FFFFFF',
+                  boxShadow: '-4px 0 20px rgba(0,0,0,0.4)',
+                  display: 'flex', flexDirection: 'column',
+                  animation: 'slideInRight 0.25s cubic-bezier(0.4,0,0.2,1)',
+                  borderLeft: `1px solid ${darkMode ? 'rgba(255,255,255,0.12)' : 'rgba(0,0,0,0.12)'}`,
+                }}>
+                  {/* Header */}
+                  <div style={{
+                    height: 56, display: 'flex', alignItems: 'center', gap: 10,
+                    padding: '0 16px', borderBottom: `1px solid ${darkMode ? 'rgba(255,255,255,0.08)' : 'rgba(0,0,0,0.08)'}`, flexShrink: 0,
+                  }}>
+                    <span className="material-icons" style={{ fontSize: 20, color: '#1B65F8' }}>notifications</span>
+                    <div style={{ flex: 1 }}>
+                      <div style={{ fontFamily: "'Open Sans',sans-serif", fontWeight: 700, fontSize: 13, color: darkMode ? 'rgba(255,255,255,0.87)' : 'rgba(0,0,0,0.87)', letterSpacing: 0.3, textTransform: 'uppercase' }}>Notification Centre</div>
+                    </div>
+                    <div
+                      onClick={() => setShowNotifications(false)}
+                      style={{ cursor: 'pointer', color: darkMode ? 'rgba(255,255,255,0.5)' : 'rgba(0,0,0,0.5)', width: 28, height: 28, display: 'flex', alignItems: 'center', justifyContent: 'center', borderRadius: 4, transition: 'background 0.15s' }}
+                      onMouseEnter={e => e.currentTarget.style.background = darkMode ? 'rgba(255,255,255,0.06)' : 'rgba(0,0,0,0.04)'}
+                      onMouseLeave={e => e.currentTarget.style.background = 'transparent'}
+                    >
+                      <span className="material-icons" style={{ fontSize: 18 }}>close</span>
+                    </div>
+                  </div>
+                  <div style={{ flex: 1, overflowY: 'auto', overflowX: 'hidden' }}>
+                    <NotificationPanel darkMode={darkMode} />
+                  </div>
+                </div>
+              )}
+
+              {/* GC3 Assistant Panel — right-side overlay */}
+              {showGC3Assistant && (
+                <div style={{
+                  position: 'absolute', top: 0, right: 0, bottom: 0, zIndex: 1000,
+                  width: 420, height: '100%', overflow: 'hidden',
+                  background: darkMode ? '#1E1E1E' : '#FFFFFF',
+                  boxShadow: '-4px 0 20px rgba(0,0,0,0.4)',
+                  display: 'flex', flexDirection: 'column',
+                  animation: 'slideInRight 0.25s cubic-bezier(0.4,0,0.2,1)',
+                  borderLeft: `1px solid ${darkMode ? 'rgba(255,255,255,0.12)' : 'rgba(0,0,0,0.12)'}`,
+                }}>
+                  {/* Header */}
+                  <div style={{
+                    height: 56, display: 'flex', alignItems: 'center', gap: 10,
+                    padding: '0 16px', borderBottom: `1px solid ${darkMode ? 'rgba(255,255,255,0.08)' : 'rgba(0,0,0,0.08)'}`, flexShrink: 0,
+                  }}>
+                    <svg width="20" height="20" viewBox="0 0 32 32" style={{ animation: 'orbit 3s linear infinite' }}>
+                      <defs>
+                        <linearGradient id="aiGradHeader" x1="0%" y1="0%" x2="100%" y2="100%">
+                          <stop offset="0%" style={{ stopColor: '#1B65F8', stopOpacity: 1 }} />
+                          <stop offset="100%" style={{ stopColor: '#00DCFF', stopOpacity: 1 }} />
+                        </linearGradient>
+                      </defs>
+                      <circle cx="16" cy="16" r="3.5" fill="url(#aiGradHeader)" />
+                      <circle cx="16" cy="6" r="1.5" fill="#1B65F8" opacity="0.7" />
+                      <circle cx="26" cy="16" r="1.5" fill="#1B65F8" opacity="0.7" />
+                      <circle cx="16" cy="26" r="1.5" fill="#1B65F8" opacity="0.7" />
+                      <circle cx="6" cy="16" r="1.5" fill="#1B65F8" opacity="0.7" />
+                      <circle cx="16" cy="16" r="12" fill="none" stroke="#00DCFF" strokeWidth="0.8" opacity="0.2" />
+                    </svg>
+                    <div style={{ flex: 1 }}>
+                      <div style={{ fontFamily: "'Open Sans',sans-serif", fontWeight: 700, fontSize: 13, color: darkMode ? 'rgba(255,255,255,0.87)' : 'rgba(0,0,0,0.87)', letterSpacing: 0.3, textTransform: 'uppercase' }}>GC3 Assistant</div>
+                    </div>
+                    <div
+                      onClick={() => setShowGC3Assistant(false)}
+                      style={{ cursor: 'pointer', color: darkMode ? 'rgba(255,255,255,0.5)' : 'rgba(0,0,0,0.5)', width: 28, height: 28, display: 'flex', alignItems: 'center', justifyContent: 'center', borderRadius: 4, transition: 'background 0.15s' }}
+                      onMouseEnter={e => e.currentTarget.style.background = darkMode ? 'rgba(255,255,255,0.06)' : 'rgba(0,0,0,0.04)'}
+                      onMouseLeave={e => e.currentTarget.style.background = 'transparent'}
+                    >
+                      <span className="material-icons" style={{ fontSize: 18 }}>close</span>
+                    </div>
+                  </div>
+
+                  {/* Chat Area */}
+                  <div style={{ flex: 1, overflowY: 'auto', padding: '16px', display: 'flex', flexDirection: 'column', gap: 12 }}>
+                    {/* Welcome message */}
+                    <div style={{
+                      background: darkMode ? 'rgba(27,101,248,0.1)' : 'rgba(27,101,248,0.05)',
+                      border: `1px solid ${darkMode ? 'rgba(27,101,248,0.3)' : 'rgba(27,101,248,0.2)'}`,
+                      borderRadius: 8, padding: '12px 14px', alignSelf: 'flex-start', maxWidth: '85%',
+                    }}>
+                      <div style={{ fontFamily: "'Roboto',sans-serif", fontSize: 13, color: darkMode ? 'rgba(255,255,255,0.87)' : 'rgba(0,0,0,0.87)', lineHeight: 1.4 }}>
+                        Hello! I'm your GC3 AI Assistant, powered by GAIA. How can I help you manage your operations today?
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Input Area */}
+                  <div style={{
+                    padding: '12px 16px', borderTop: `1px solid ${darkMode ? 'rgba(255,255,255,0.08)' : 'rgba(0,0,0,0.08)'}`, flexShrink: 0,
+                    display: 'flex', gap: 8, alignItems: 'flex-end',
+                  }}>
+                    <input
+                      type="text" placeholder="Ask GAIA..."
+                      style={{
+                        flex: 1, padding: '10px 12px', borderRadius: 4,
+                        border: `1px solid ${darkMode ? 'rgba(255,255,255,0.12)' : 'rgba(0,0,0,0.12)'}`,
+                        background: darkMode ? 'rgba(255,255,255,0.05)' : 'rgba(0,0,0,0.02)',
+                        color: darkMode ? 'rgba(255,255,255,0.87)' : 'rgba(0,0,0,0.87)',
+                        fontFamily: "'Roboto',sans-serif", fontSize: 13,
+                        outline: 'none', transition: 'border-color 0.15s',
+                      }}
+                      onFocus={e => e.currentTarget.style.borderColor = '#1B65F8'}
+                      onBlur={e => e.currentTarget.style.borderColor = darkMode ? 'rgba(255,255,255,0.12)' : 'rgba(0,0,0,0.12)'}
+                    />
+                    <button
+                      style={{
+                        width: 36, height: 36, borderRadius: 4,
+                        background: '#1B65F8', border: 'none', cursor: 'pointer',
+                        color: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center',
+                        transition: 'background 0.15s', fontSize: 16,
+                      }}
+                      onMouseEnter={e => e.currentTarget.style.background = '#2D73FF'}
+                      onMouseLeave={e => e.currentTarget.style.background = '#1B65F8'}
+                    >
+                      <span className="material-icons" style={{ fontSize: 18 }}>send</span>
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              {/* Map Layers Panel — overlays from right, above all map elements */}
+              {showMapLayers && (
+                <div style={{
+                  position: 'absolute', top: 0, right: 0, bottom: 0, zIndex: 1000,
+                  width: 360, height: '100%', overflow: 'hidden',
+                  background: darkMode ? '#1E1E1E' : '#FFFFFF',
+                  boxShadow: '-4px 0 20px rgba(0,0,0,0.4)',
+                  display: 'flex', flexDirection: 'column',
+                  animation: 'slideInRight 0.25s cubic-bezier(0.4,0,0.2,1)',
+                  borderLeft: `1px solid ${darkMode ? 'rgba(255,255,255,0.12)' : 'rgba(0,0,0,0.12)'}`,
+                }}>
+                  {/* Header */}
+                  <div style={{
+                    height: 52, display: 'flex', alignItems: 'center', gap: 10,
+                    padding: '0 16px', borderBottom: `1px solid ${darkMode ? 'rgba(255,255,255,0.08)' : 'rgba(0,0,0,0.08)'}`, flexShrink: 0,
+                  }}>
+                    <span className="material-icons" style={{ fontSize: 18, color: '#71A7FF' }}>layers</span>
+                    <span style={{ fontFamily: "'Open Sans',sans-serif", fontWeight: 700, fontSize: 13, color: darkMode ? 'rgba(255,255,255,0.87)' : 'rgba(0,0,0,0.87)', flex: 1, letterSpacing: 0.3, textTransform: 'uppercase' }}>Map Layers</span>
+                    <div
+                      onClick={() => setShowMapLayers(false)}
+                      style={{ cursor: 'pointer', color: darkMode ? 'rgba(255,255,255,0.5)' : 'rgba(0,0,0,0.5)', width: 28, height: 28, display: 'flex', alignItems: 'center', justifyContent: 'center', borderRadius: 4, transition: 'background 0.15s' }}
+                      onMouseEnter={e => e.currentTarget.style.background = darkMode ? 'rgba(255,255,255,0.06)' : 'rgba(0,0,0,0.04)'}
+                      onMouseLeave={e => e.currentTarget.style.background = 'transparent'}
+                      title="Close"
+                    >
+                      <span className="material-icons" style={{ fontSize: 18 }}>close</span>
+                    </div>
+                  </div>
+                  {/* Content */}
+                  <div style={{ flex: 1, overflowY: 'auto', overflowX: 'hidden' }}>
+                    <LayersPanel darkMode={darkMode} />
+                  </div>
+                </div>
+              )}
+
+            {/* GC3 Assistant Button — bottom right corner */}
+            <div
+              onClick={() => setShowGC3Assistant(true)}
+              style={{
+                position: 'absolute', bottom: 16, right: 16, zIndex: 950,
+                width: 56, height: 56, borderRadius: '50%',
+                background: 'linear-gradient(135deg, #1B65F8 0%, #00DCFF 100%)',
+                border: '2px solid rgba(255,255,255,0.3)',
+                cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center',
+                animation: 'pulse-glow 2s ease-in-out infinite',
+                transition: 'all 0.3s ease', boxShadow: '0 0 20px rgba(27,101,248,0.6)',
+                backdropFilter: 'blur(8px)',
+              }}
+              onMouseEnter={e => {
+                e.currentTarget.style.transform = 'scale(1.1)';
+                e.currentTarget.style.boxShadow = '0 0 40px rgba(27,101,248,0.9), 0 8px 20px rgba(0,0,0,0.3)';
+              }}
+              onMouseLeave={e => {
+                e.currentTarget.style.transform = 'scale(1)';
+                e.currentTarget.style.boxShadow = '0 0 20px rgba(27,101,248,0.6)';
+              }}
+              title="GC3 AI Assistant"
+            >
+              <svg width="32" height="32" viewBox="0 0 32 32" style={{ animation: 'orbit 4s linear infinite', transformOrigin: 'center' }}>
+                <defs>
+                  <linearGradient id="aiGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+                    <stop offset="0%" style={{ stopColor: '#fff', stopOpacity: 1 }} />
+                    <stop offset="100%" style={{ stopColor: '#00DCFF', stopOpacity: 1 }} />
+                  </linearGradient>
+                </defs>
+                {/* Central core */}
+                <circle cx="16" cy="16" r="4" fill="url(#aiGrad)" opacity="0.9" />
+                {/* Orbiting nodes */}
+                <circle cx="16" cy="5" r="2.5" fill="#00DCFF" opacity="0.8" />
+                <circle cx="27" cy="16" r="2.5" fill="#00DCFF" opacity="0.8" />
+                <circle cx="16" cy="27" r="2.5" fill="#00DCFF" opacity="0.8" />
+                <circle cx="5" cy="16" r="2.5" fill="#00DCFF" opacity="0.8" />
+                {/* Connection lines */}
+                <line x1="16" y1="16" x2="16" y2="5" stroke="#00DCFF" strokeWidth="1" opacity="0.5" />
+                <line x1="16" y1="16" x2="27" y2="16" stroke="#00DCFF" strokeWidth="1" opacity="0.5" />
+                <line x1="16" y1="16" x2="16" y2="27" stroke="#00DCFF" strokeWidth="1" opacity="0.5" />
+                <line x1="16" y1="16" x2="5" y2="16" stroke="#00DCFF" strokeWidth="1" opacity="0.5" />
+                {/* Outer ring */}
+                <circle cx="16" cy="16" r="14" fill="none" stroke="#00DCFF" strokeWidth="1" opacity="0.3" />
+              </svg>
+            </div>
+
+            {/* Map legend — bottom right, above map */}
+            <div style={{
+              position: 'absolute', bottom: 90, right: 16, zIndex: 900,
+              background: darkMode ? 'rgba(30,30,30,0.92)' : 'rgba(255,255,255,0.92)',
+              backdropFilter: 'blur(8px)', borderRadius: 4, padding: '10px 14px',
+              boxShadow: '0 4px 16px rgba(0,0,0,0.3)',
+              border: `1px solid ${darkMode ? 'rgba(255,255,255,0.08)' : 'rgba(0,0,0,0.08)'}`,
+            }}>
+              <div style={{ fontFamily: "'Inter',sans-serif", fontSize: 9, fontWeight: 500, color: darkMode ? 'rgba(255,255,255,0.4)' : 'rgba(0,0,0,0.4)', letterSpacing: 1, textTransform: 'uppercase', marginBottom: 8 }}>Legend</div>
+              {[
+                ['Incident', '#F35962', '50%'],
+                ['Personnel', '#71A7FF', '3px'],
+                ['Shelter', '#FFC700', '50%'],
+                ['Flood Zone', '#00DCFF', null],
+                ['—', null, null],
+                ['UAV Drone', '#00DCFF', '50%', true],
+                ['Patrol Unit', '#1B65F8', '2px', true],
+                ['Medical', '#F35962', '2px', true],
+                ['Supply', '#FF9B4E', '2px', true],
+                ['Rescue Boat', '#30D847', '2px', true],
+              ].map(([label, color, radius, vehicle]) => (
+                label === '—'
+                  ? <div key="div" style={{ height: 1, background: darkMode ? 'rgba(255,255,255,0.1)' : 'rgba(0,0,0,0.1)', margin: '4px 0 6px' }} />
+                  : <div key={label} style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 5 }}>
+                    {radius ? (
+                      <div style={{ width: 10, height: 10, borderRadius: radius, background: color, border: `1.5px solid ${vehicle ? color : 'rgba(255,255,255,0.6)'}`, boxShadow: vehicle ? `0 0 4px ${color}99` : 'none', flexShrink: 0 }} />
+                    ) : (
+                      <div style={{ width: 20, height: 8, background: color + '33', border: `1px dashed ${color}`, flexShrink: 0, borderRadius: 2 }} />
+                    )}
+                    <span style={{ fontFamily: "'Inter',sans-serif", fontSize: 11, color: darkMode ? 'rgba(255,255,255,0.7)' : 'rgba(0,0,0,0.7)' }}>{label}</span>
+                  </div>
+              ))}
+            </div>
+
+              {/* Coordinates readout — bottom center */}
+            <div style={{
+              position: 'absolute', bottom: 16, left: '50%', transform: 'translateX(-50%)',
+              zIndex: 900, background: darkMode ? 'rgba(13,13,13,0.85)' : 'rgba(255,255,255,0.85)',
+              backdropFilter: 'blur(6px)', borderRadius: 4, padding: '5px 14px',
+              border: `1px solid ${darkMode ? 'rgba(255,255,255,0.08)' : 'rgba(0,0,0,0.08)'}`,
+            }}>
+              <span style={{ fontFamily: "'Roboto Mono',monospace", fontSize: 10, color: darkMode ? 'rgba(255,255,255,0.4)' : 'rgba(0,0,0,0.4)' }}>
+                1°21'N 103°49'E · EPSG:4326 · WGS84
+              </span>
+            </div>
+          </div>{/* end map area */}
+          </div>{/* end workspace flex row */}
+        </div>
+      );
+    }
+
+    const root = ReactDOM.createRoot(document.getElementById('root'));
+    root.render(<App />);
+
+    // ── Icon patcher — replaces .material-icons text with inline SVGs ──────
+    function patchIcon(span) {
+      if (!span || span.querySelector('svg')) return;
+      const name = span.textContent.trim();
+      const path = window.ICON_PATHS && window.ICON_PATHS[name];
+      if (!path) return;
+      const sizeStr = span.style.fontSize || '22px';
+      const size = parseInt(sizeStr) || 22;
+      span.innerHTML = `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="currentColor" style="display:inline-block;vertical-align:middle;flex-shrink:0"><path d="${path}"/></svg>`;
+      span.style.lineHeight = '0';
+    }
+
+    function patchAll() {
+      document.querySelectorAll('.material-icons').forEach(patchIcon);
+    }
+
+    // Observe both added nodes and text changes
+    const iconObserver = new MutationObserver(() => patchAll());
+    iconObserver.observe(document.getElementById('root'), {
+      childList: true, subtree: true, characterData: true,
+    });
+    setTimeout(patchAll, 100);
+  </script>
+
+  <template id="__bundler_thumbnail">
+    <svg viewBox="0 0 120 80" xmlns="http://www.w3.org/2000/svg">
+      <rect width="120" height="80" fill="#121212"/>
+      <rect width="120" height="12" fill="#1B65F8"/>
+      <rect x="0" y="12" width="18" height="68" fill="#1E1E1E"/>
+      <rect x="18" y="12" width="102" height="68" fill="#1a1a2e"/>
+      <polygon points="30,35 90,25 100,55 40,60" fill="#00DCFF" opacity="0.15" stroke="#00DCFF" stroke-width="0.5" stroke-dasharray="2,1"/>
+      <circle cx="55" cy="38" r="3" fill="#F35962"/>
+      <circle cx="70" cy="44" r="3" fill="#71A7FF"/>
+      <circle cx="80" cy="32" r="3" fill="#30D847"/>
+      <text x="60" y="9" font-family="monospace" font-size="5" fill="white" text-anchor="middle">C3</text>
+    </svg>
+  </template>
+</body>
+</html>
