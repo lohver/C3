@@ -1,0 +1,21 @@
+{
+  "permissions": {
+    "allow": [
+      "mcp__61f45613-77cb-47a6-ac9b-c67d5e325d7b__use_figma",
+      "mcp__Lunacy__get_main_prompt",
+      "mcp__Lunacy__get_viewport_info",
+      "Bash(sed -i '' 's/new THREE\\\\./new window.THREE./g' USS.jsx)",
+      "Bash(sed -i '' 's/ THREE\\\\./ window.THREE./g' USS.jsx)",
+      "Bash(node -c /Users/alvinloh/Claude/C3/USS.jsx)",
+      "Bash(grep -A 500 \"const { useEffect, useRef, useState }\")",
+      "Bash(sed -n '/\"content\": \"\\\\/\\\\/ USS.jsx/,/Object.assign\\(window, { USS }\\);/p' /Users/alvinloh/.claude/projects/-Users-alvinloh-Claude-C3/4fba7b24-6e15-44d6-99e8-835f1f667458/tool-results/bghtfqoea.txt | head -500)",
+      "Bash(python3 -c \"import sys, json; print\\(json.loads\\(json.load\\(sys.stdin\\)\\)\\)\")",
+      "Bash(python3)",
+      "mcp__Claude_in_Chrome__tabs_context_mcp",
+      "Bash(curl -s http://localhost:3000)",
+      "Bash(git init *)",
+      "Bash(git add *)",
+      "Bash(git commit *)"
+    ]
+  }
+}
